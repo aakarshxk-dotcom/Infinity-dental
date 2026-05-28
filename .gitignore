@@ -1,0 +1,17 @@
+node_modules/
+.next/
+*.db
+*.db-journal
+.env
+.env.local
+.env.development
+.env.production
+dist/
+build/
+.vite/
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+Thumbs.db
+*.log
+coverage/

@@ -1,0 +1,522 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Admin User ────────────────────────────────────────────────────────────
+model AdminUser {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  password     String
+  role         String   @default("admin") // admin, dentist, staff
+  avatar       String?
+  isActive     Boolean  @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  activityLogs ActivityLog[]
+}
+
+model ActivityLog {
+  id        String    @id @default(cuid())
+  userId    String
+  action    String
+  details   String?
+  ipAddress String?
+  createdAt DateTime  @default(now())
+
+  user      AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ─── Patient ───────────────────────────────────────────────────────────────
+model Patient {
+  id              String    @id @default(cuid())
+  name            String
+  email           String
+  phone           String
+  age             Int?
+  gender          String?
+  address         String?
+  bloodGroup      String?
+  medicalHistory  String?
+  allergies       String?
+  emergencyContact String?
+  notes           String?
+  status          String    @default("active") // active, inactive
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  appointments    Appointment[]
+  bills           Bill[]
+  prescriptions   Prescription[]
+  reports         PatientReport[]
+}
+
+// ─── Appointment ───────────────────────────────────────────────────────────
+model Appointment {
+  id           String           @id @default(cuid())
+  patientId    String?
+  patientName  String
+  patientEmail String
+  patientPhone String
+  service      String
+  date         String
+  timeSlot     String
+  status       AppointmentStatus @default(PENDING)
+  type         String           @default("in-person") // in-person, video-consultation
+  notes        String?
+  isEmergency  Boolean          @default(false)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  patient      Patient?         @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  bill         Bill?
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+// ─── Treatment / Service ───────────────────────────────────────────────────
+model Service {
+  id               String   @id @default(cuid())
+  name             String
+  slug             String   @unique
+  description      String
+  shortDescription String
+  price            String?
+  icon             String?
+  features         String?
+  category         String   @default("general") // general, implant, cosmetic, orthodontic, surgery
+  beforeImage      String?
+  afterImage       String?
+  isActive         Boolean  @default(true)
+  order            Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+// ─── Doctor Schedule ───────────────────────────────────────────────────────
+model DoctorSchedule {
+  id          String   @id @default(cuid())
+  dayOfWeek   Int      // 0=Sunday, 1=Monday, ..., 6=Saturday
+  startTime   String
+  endTime     String
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ─── Staff ─────────────────────────────────────────────────────────────────
+model Staff {
+  id          String   @id @default(cuid())
+  name        String
+  email       String   @unique
+  phone       String
+  role        String   // dentist, hygienist, assistant, receptionist, manager
+  department  String?
+  specialization String?
+  joinDate    String?
+  salary      String?
+  avatar      String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ─── Billing ───────────────────────────────────────────────────────────────
+model Bill {
+  id            String       @id @default(cuid())
+  patientId     String?
+  appointmentId String?      @unique
+  patientName   String
+  items         String       // JSON string of [{name, price, qty}]
+  subtotal      String
+  tax           String       @default("0")
+  discount      String       @default("0")
+  total         String
+  status        String       @default("pending") // pending, paid, partially_paid, overdue
+  paymentMethod String?      // cash, upi, card, bank_transfer
+  paidAmount    String       @default("0")
+  dueDate       String?
+  notes         String?
+  invoiceNumber String       @unique
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  patient       Patient?     @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+}
+
+// ─── Prescription ──────────────────────────────────────────────────────────
+model Prescription {
+  id          String   @id @default(cuid())
+  patientId   String
+  patientName String
+  doctorName  String
+  diagnosis   String
+  medicines   String   // JSON string of [{name, dosage, frequency, duration}]
+  notes       String?
+  date        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  patient     Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+}
+
+// ─── Patient Reports / X-rays ──────────────────────────────────────────────
+model PatientReport {
+  id          String   @id @default(cuid())
+  patientId   String
+  title       String
+  type        String   // xray, blood_test, ct_scan, other
+  fileUrl     String
+  notes       String?
+  date        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  patient     Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+}
+
+// ─── Contact Message ───────────────────────────────────────────────────────
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  phone     String?
+  subject   String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ─── Testimonial ───────────────────────────────────────────────────────────
+model Testimonial {
+  id          String   @id @default(cuid())
+  patientName String
+  rating      Int
+  review      String
+  treatment   String
+  beforeImage String?
+  afterImage  String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ─── Smile Analysis ────────────────────────────────────────────────────────
+model SmileAnalysis {
+  id             String   @id @default(cuid())
+  patientName    String
+  patientEmail   String
+  imageData      String
+  analysisResult String?
+  score          Int?
+  suggestions    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+// ─── Website Content (CMS) ────────────────────────────────────────────────
+model WebsiteContent {
+  id        String   @id @default(cuid())
+  section   String   @unique // hero, about, services, doctor, contact, etc.
+  title     String?
+  subtitle  String?
+  content   String?  // JSON string for flexible content
+  images    String?  // JSON string of image URLs
+  isActive  Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+// ─── Blog / Article ────────────────────────────────────────────────────────
+model BlogPost {
+  id          String   @id @default(cuid())
+  title       String
+  slug        String   @unique
+  excerpt     String?
+  content     String
+  coverImage  String?
+  author      String?
+  category    String?
+  tags        String?  // JSON string of tags
+  isPublished Boolean  @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ─── Gallery ───────────────────────────────────────────────────────────────
+model GalleryImage {
+  id          String   @id @default(cuid())
+  title       String
+  category    String   // clinic, treatment, smile, team, event
+  imageUrl    String
+  description String?
+  isFeatured  Boolean  @default(false)
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ─── Notification ──────────────────────────────────────────────────────────
+model Notification {
+  id        String   @id @default(cuid())
+  title     String
+  message   String
+  type      String   @default("info") // info, success, warning, emergency, live_session, session_scheduled
+  isRead    Boolean  @default(false)
+  userId    String?  // which user this notification is for
+  actionUrl String?  // URL to navigate to when clicking the notification
+  createdAt DateTime @default(now())
+}
+
+// ─── Live Consultation System ────────────────────────────────────────────
+
+model ConsultationUser {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  phone        String
+  password     String
+  role         String    @default("patient") // patient, admin
+  age          Int?
+  gender       String?
+  avatar       String?
+  isActive     Boolean   @default(true)
+  isApproved   Boolean   @default(false) // admin must approve patient before they can join live sessions
+  approvedAt   DateTime? // when the patient was approved
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  consultations   ConsultationRequest[]
+  sessionParticipants SessionParticipant[]
+  sentChatMessages  ConsultationChatMessage[]
+  appointments    VideoAppointment[]
+  medicalReports  MedicalReport[]
+}
+
+model LiveSession {
+  id                String    @id @default(cuid())
+  title             String
+  description       String?
+  roomId            String    @unique
+  hostId            String
+  status            String    @default("waiting") // waiting, live, ended
+  maxParticipants   Int       @default(10)
+  chatEnabled       Boolean   @default(true)
+  scheduledAt       DateTime? // for scheduled sessions
+  thumbnailUrl      String?   // for session thumbnail image
+  isEmergency       Boolean   @default(false) // for emergency "Go Live Now" sessions
+  invitedPatientIds String?   // JSON array of invited patient user IDs
+  startedAt         DateTime?
+  endedAt           DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  participants      SessionParticipant[]
+  chatMessages      ConsultationChatMessage[]
+  requests          ConsultationRequest[]
+  appointments      VideoAppointment[]
+  medicalReports    MedicalReport[]
+}
+
+model ConsultationRequest {
+  id              String   @id @default(cuid())
+  userId          String
+  sessionId       String?
+  name            String
+  age             Int?
+  phone           String
+  dentalIssue     String
+  imageUrls       String?  // JSON array of uploaded image URLs
+  status          String   @default("pending") // pending, approved, rejected, completed
+  notes           String?
+  reviewedAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            ConsultationUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session         LiveSession?      @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+}
+
+model SessionParticipant {
+  id              String   @id @default(cuid())
+  sessionId       String
+  userId          String
+  role            String   @default("viewer") // broadcaster, viewer
+  status          String   @default("approved") // approved, muted, removed
+  joinedAt        DateTime?
+  leftAt          DateTime?
+  createdAt       DateTime @default(now())
+
+  session         LiveSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user            ConsultationUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ConsultationChatMessage {
+  id              String   @id @default(cuid())
+  sessionId       String
+  userId          String
+  message         String
+  type            String   @default("text") // text, system, image
+  createdAt       DateTime @default(now())
+
+  session         LiveSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user            ConsultationUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VideoAppointment {
+  id              String   @id @default(cuid())
+  userId          String
+  sessionId       String?
+  patientName     String
+  patientEmail    String
+  patientPhone    String
+  service         String
+  date            String
+  timeSlot        String
+  status          String   @default("scheduled") // scheduled, confirmed, completed, cancelled
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            ConsultationUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session         LiveSession?      @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+}
+
+model MedicalReport {
+  id              String   @id @default(cuid())
+  sessionId       String?
+  userId          String
+  patientName     String
+  diagnosis       String
+  prescription    String?  // JSON string of medicines
+  notes           String?
+  fileUrl         String?
+  reportType      String   @default("consultation") // consultation, prescription, lab_report
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  session         LiveSession?      @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  user            ConsultationUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ─── NextAuth for Google OAuth Users ─────────────────────────────────────
+model User {
+  id             String           @id @default(cuid())
+  name           String?
+  email          String          @unique
+  emailVerified  DateTime?
+  image          String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  accounts       Account[]
+  sessions       Session[]
+  enrollments    CourseEnrollment[]
+  paymentProofs  PaymentProof[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── Course & Payment System ─────────────────────────────────────────────
+
+model Course {
+  id            String            @id @default(cuid())
+  title         String
+  slug          String            @unique
+  description   String
+  price         Float
+  thumbnailUrl  String?
+  videoUrl      String?
+  fileUrl       String?
+  isPublished   Boolean           @default(false)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  enrollments   CourseEnrollment[]
+  paymentProofs PaymentProof[]
+}
+
+model CourseEnrollment {
+  id             String    @id @default(cuid())
+  userId         String
+  courseId       String
+  status         String    @default("PENDING") // PENDING, APPROVED, REJECTED
+  enrolledAt     DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course         Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+}
+
+model PaymentProof {
+  id             String    @id @default(cuid())
+  userId         String
+  courseId       String
+  screenshotUrl  String
+  transactionId  String?
+  upiId          String?
+  notes          String?
+  status         String    @default("PENDING") // PENDING, APPROVED, REJECTED
+  adminId        String?
+  adminNote      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course         Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
